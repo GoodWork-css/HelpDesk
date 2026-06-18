@@ -1,0 +1,171 @@
+{% extends 'tickets/base.html' %}
+
+{% block title %}Тикет #{{ ticket.id }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <!-- Информация о тикете -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h3 class="mb-0">
+                        Тикет #{{ ticket.id }}: {{ ticket.title }}
+                    </h3>
+                    <span class="badge status-{{ ticket.status }} fs-6">
+                        {{ ticket.get_status_display }}
+                    </span>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <p><strong><i class="bi bi-person"></i> Создал:</strong> {{ ticket.created_by.username }}</p>
+                        <p><strong><i class="bi bi-clock"></i> Создан:</strong> {{ ticket.created_at|date:"d.m.Y H:i" }}</p>
+                        <p><strong><i class="bi bi-arrow-repeat"></i> Обновлен:</strong> {{ ticket.updated_at|date:"d.m.Y H:i" }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <p><strong><i class="bi bi-flag"></i> Приоритет:</strong> 
+                            <span class="badge bg-secondary">{{ ticket.get_priority_display }}</span>
+                        </p>
+                        <p><strong><i class="bi bi-person-badge"></i> Назначен:</strong> 
+                            {% if ticket.assigned_to %}
+                                {{ ticket.assigned_to.username }}
+                            {% else %}
+                                <span class="text-muted">Не назначен</span>
+                            {% endif %}
+                        </p>
+                        <p><strong><i class="bi bi-tags"></i> Категория:</strong> 
+                            {% if ticket.category %}
+                                {{ ticket.category.name }}
+                            {% else %}
+                                <span class="text-muted">Не указана</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                <hr>
+                <div class="mt-3">
+                    <strong><i class="bi bi-file-text"></i> Описание:</strong>
+                    <p class="mt-2">{{ ticket.description|linebreaks }}</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Переписка -->
+        <div class="card">
+            <div class="card-header">
+                <h4 class="mb-0"><i class="bi bi-chat-dots"></i> Переписка</h4>
+            </div>
+            <div class="card-body">
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="mb-3 p-3 rounded {% if message.author.is_staff %}message-staff{% else %}message-client{% endif %}">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div>
+                                    <strong>
+                                        {% if message.author.is_staff %}
+                                            <i class="bi bi-headset text-primary"></i>
+                                            <span class="text-primary">Сотрудник:</span>
+                                        {% else %}
+                                            <i class="bi bi-person text-info"></i>
+                                            <span class="text-info">Пользователь:</span>
+                                        {% endif %}
+                                        {{ message.author.username }}
+                                    </strong>
+                                    {% if message.is_internal %}
+                                        <span class="badge bg-warning ms-2">
+                                            <i class="bi bi-lock"></i> Внутренний комментарий
+                                        </span>
+                                    {% endif %}
+                                </div>
+                                <small class="text-muted">{{ message.created_at|date:"d.m.Y H:i" }}</small>
+                            </div>
+                            <p class="mb-0">{{ message.content|linebreaks }}</p>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-5">
+                        <i class="bi bi-chat-square-text display-1 text-muted"></i>
+                        <p class="mt-3 text-muted">Нет сообщений</p>
+                    </div>
+                {% endif %}
+                
+                <!-- Форма добавления сообщения -->
+                <hr>
+                <h5>Добавить сообщение</h5>
+                <form method="post" action="{% url 'add_message' ticket.id %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        {{ message_form.content }}
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-send"></i> Отправить
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <!-- Информационная панель -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-info-circle"></i> Информация</h5>
+            </div>
+            <div class="card-body">
+                <p><strong>Всего сообщений:</strong> {{ messages_count }}</p>
+                <p><strong>Последнее обновление:</strong> {{ ticket.updated_at|date:"d.m.Y H:i" }}</p>
+                {% if ticket.resolved_at %}
+                    <p><strong>Решен:</strong> {{ ticket.resolved_at|date:"d.m.Y H:i" }}</p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Управление тикетом (только для сотрудников) -->
+        {% if user.is_staff %}
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-gear"></i> Управление тикетом</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    {% if ticket.status != 'in_progress' %}
+                        <a href="{% url 'change_status' ticket.id 'in_progress' %}" class="btn btn-warning">
+                            <i class="bi bi-play-circle"></i> Взять в работу
+                        </a>
+                    {% endif %}
+                    
+                    {% if ticket.status != 'resolved' %}
+                        <a href="{% url 'change_status' ticket.id 'resolved' %}" class="btn btn-success">
+                            <i class="bi bi-check-circle"></i> Отметить как решенный
+                        </a>
+                    {% endif %}
+                    
+                    {% if ticket.status != 'closed' %}
+                        <a href="{% url 'change_status' ticket.id 'closed' %}" class="btn btn-secondary">
+                            <i class="bi bi-x-circle"></i> Закрыть тикет
+                        </a>
+                    {% endif %}
+                </div>
+                
+                <hr>
+                
+                <div class="mt-3">
+                    <label class="form-label">Изменить статус:</label>
+                    <select class="form-select" onchange="window.location.href=this.value">
+                        <option value="">Выберите статус...</option>
+                        <option value="{% url 'change_status' ticket.id 'new' %}">Новый</option>
+                        <option value="{% url 'change_status' ticket.id 'open' %}">Открыт</option>
+                        <option value="{% url 'change_status' ticket.id 'in_progress' %}">В работе</option>
+                        <option value="{% url 'change_status' ticket.id 'pending' %}">Ожидает ответа</option>
+                        <option value="{% url 'change_status' ticket.id 'resolved' %}">Решен</option>
+                        <option value="{% url 'change_status' ticket.id 'closed' %}">Закрыт</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
